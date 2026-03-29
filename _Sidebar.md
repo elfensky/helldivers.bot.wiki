@@ -14,4 +14,9 @@
 
 ---
 
+**Reference**
+* [[Unofficial-API-Documentation]]
+
+---
+
 [← Back to repo](https://github.com/elfensky/helldivers.bot)

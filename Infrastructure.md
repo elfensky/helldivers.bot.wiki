@@ -2,6 +2,28 @@
 
 Technical reference for the helldivers.bot infrastructure layer. Audience: project owner and AI assistants.
 
+```mermaid
+graph LR
+    subgraph Startup["Container Startup Order"]
+        direction TB
+        M["Dockerfile.migrate"] --> |"1. prisma migrate deploy"| MIG["Run Migrations"]
+        MIG --> |"2. seed.mjs"| SEED["Seed Historical Data"]
+        SEED --> |"exit 0"| DONE["Container Exits"]
+    end
+
+    subgraph App["Application Container"]
+        direction TB
+        A["Dockerfile"] --> |"npm start"| SERVER["Next.js Server"]
+        SERVER --> |"instrumentation.js"| WORKER["Worker Thread"]
+        WORKER --> |"setTimeout loop"| POLL["Poll Official API"]
+    end
+
+    Startup --> |"then"| App
+
+    style Startup fill:#1c1917,stroke:#f59e0b,color:#fbbf24
+    style App fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+```
+
 ---
 
 ## Section 1: Docker Strategy

@@ -12,6 +12,10 @@ Welcome to the technical documentation for [helldivers.bot](https://helldivers.b
 * [[Utilities-Reference]] — Shared utilities and Zod validators
 * [[Testing]] — Vitest, Playwright, test infrastructure
 
+## Reference
+
+* [[Unofficial-API-Documentation]] — Upstream API docs by XTC with sample responses
+
 ## Links
 
 * [Main Repository](https://github.com/elfensky/helldivers.bot)

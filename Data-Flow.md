@@ -8,6 +8,63 @@ Technical reference for how the helldivers.bot application fetches, validates, a
 
 The full data pipeline from external API to stored records:
 
+```mermaid
+graph TD
+    subgraph Sources["DATA SOURCES"]
+        API_STATUS["get_campaign_status<br/><small>Live war state + stats</small>"]
+        API_SNAP["get_snapshots<br/><small>Historical time-series</small>"]
+        SEED["prisma/seed/seasons/*.json<br/><small>Bootstrap on first deploy</small>"]
+    end
+
+    subgraph Processing["PROCESSING"]
+        FETCH["fetch.mjs<br/><small>Axios POST, SSL bypass</small>"]
+        ZOD["Zod safeParse validation"]
+    end
+
+    subgraph Raw["RAW CACHE"]
+        RB_STATUS["rebroadcast_status<br/><small>1 row/season — raw JSON</small>"]
+        RB_SNAP["rebroadcast_snapshot<br/><small>1 row/season — raw JSON</small>"]
+    end
+
+    subgraph Normalized["NORMALIZED TABLES"]
+        SEASON_U["h1_season<br/><small>unconfirmed, last_updated = null</small>"]
+        EVENT["h1_event"]
+        EVENT_SNAP["h1_event_snapshot<br/><small>10-min throttle</small>"]
+        INTRO["h1_introduction_order"]
+        POINTS["h1_points_max"]
+        LIVE["h1_live<br/><small>Per-faction live state</small>"]
+        LIVE_SNAP["h1_live_snapshot<br/><small>15-min throttle</small>"]
+        SNAPSHOT["h1_snapshot<br/><small>Season pipeline only</small>"]
+        SEASON_C["h1_season<br/><small>confirmed, last_updated set</small>"]
+    end
+
+    API_STATUS --> FETCH
+    API_SNAP --> FETCH
+    SEED --> ZOD
+    FETCH --> ZOD
+    ZOD --> RB_STATUS
+    ZOD --> RB_SNAP
+    ZOD --> SEASON_U
+    SEASON_U --> EVENT --> EVENT_SNAP
+    SEASON_U --> INTRO
+    SEASON_U --> POINTS
+    SEASON_U --> LIVE --> LIVE_SNAP
+    SEASON_U --> SNAPSHOT
+    EVENT_SNAP --> SEASON_C
+    LIVE_SNAP --> SEASON_C
+    SNAPSHOT --> SEASON_C
+    INTRO --> SEASON_C
+    POINTS --> SEASON_C
+
+    style Sources fill:#1e293b,stroke:#3b82f6,color:#60a5fa
+    style Processing fill:#1a1a2e,stroke:#a855f7,color:#c084fc
+    style Raw fill:#1c1917,stroke:#f59e0b,color:#fbbf24
+    style Normalized fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+```
+
+<details>
+<summary>Text version of the pipeline</summary>
+
 ```
 Official API (api.helldiversgame.com)
     |
@@ -36,6 +93,8 @@ h1_snapshot                   — Historical snapshots (season pipeline only)
     v
 h1_season (confirmed)         — last_updated set only after all child writes succeed
 ```
+
+</details>
 
 There are two distinct pipelines that share this shape:
 
