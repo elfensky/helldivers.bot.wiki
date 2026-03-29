@@ -19,22 +19,39 @@ Visual identity defined by CSS custom properties in [`src/styles/tokens.css`](ht
 
 The `/brandkit` page is the living visual reference — palette swatches, type scale, spacing, and component demos all reading from CSS custom properties.
 
-## Frontend Components (Phase 6)
+## Frontend Components (Phase 6–7)
 
-Mobile-first single-column layout. Key components:
+Mobile-first single-column layout (Phase 6), with tablet responsive breakpoints (Phase 7).
 
 | Component         | Path                               | Purpose                                                                            |
 | ----------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
-| `BottomNav`       | [`src/components/layout/BottomNav/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/layout/BottomNav/) | Fixed bottom tab bar (Live/History/About)                                          |
-| `FactionTabs`     | [`src/components/h1/FactionTabs/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/FactionTabs/)   | Client-side faction switcher (Global/Bugs/Cyborgs/Illuminate)                      |
-| `StatGrid`        | [`src/components/h1/StatGrid/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/StatGrid/)      | 2×2 data card grid, accepts faction filter                                         |
-| `DashboardClient` | [`src/components/h1/Dashboard/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Dashboard/)     | Client wrapper composing Alerts, Galaxy, EventCards, FactionTabs, StatGrid, Events |
+| `BottomNav`       | [`src/components/layout/BottomNav/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/layout/BottomNav/) | Fixed bottom tab bar (Live/History/About). Hidden at `lg:` (1024px)                |
+| `HeaderNav`       | [`src/components/layout/Navigation/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/layout/Navigation/) | Page links in header at `lg:+` (Live with red pulse, History, About). Replaces BottomNav |
+| `FactionTabs`     | [`src/components/h1/FactionTabs/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/FactionTabs/)   | Faction switcher with icons. Icon-only on mobile, icon+text at `sm:+`, icon-only in sidebar at `lg:` |
+| `StatGrid`        | [`src/components/h1/StatGrid/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/StatGrid/)      | Data card grid: 2 cols mobile, 4 cols at `md:`, 2 cols in sidebar at `lg:`         |
+| `DashboardClient` | [`src/components/h1/Dashboard/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Dashboard/)     | Client wrapper: single column → map+sidebar at `lg:`. Composes Alerts, Galaxy, EventCards, FactionTabs, StatGrid, Events |
 | `EventCard`       | [`src/components/h1/Galaxy/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Galaxy/)        | Per-faction sector progress card (CAPTURING/DEFENDING/ATTACKING)                   |
-| `Galaxy`          | [`src/components/h1/Galaxy/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Galaxy/)        | Map wrapper with "Updated Xs ago" timestamp and hover tooltip                      |
+| `Galaxy`          | [`src/components/h1/Galaxy/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Galaxy/)        | Map wrapper. Max-width constrained at `md:`, fills left column at `lg:`            |
 | `Event`           | [`src/components/h1/Event/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Event/)         | Timeline data card with right-side accent, status-based tinting                    |
-| `Alerts`          | [`src/components/h1/Alerts/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Alerts/)        | Full-width stacked alert banners for active events                                 |
+| `Alerts`          | [`src/components/h1/Alerts/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Alerts/)        | Alert banners. Vertical stack on mobile, horizontal scroll at `md:+`               |
 
-Data cards use CSS Grid with a right-side accent line (4-6px). Event cards tint backgrounds by status (green=success, red=fail, yellow border=active). Shared utilities: `formatNumber` (compact numbers) and `formatTimeAgo` (relative timestamps) in [`src/utils/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/).
+Data cards use CSS Grid with a right-side accent line (4-6px). Event cards tint backgrounds by status (green=success, red=fail, yellow border=active). Grid columns use `minmax(0, 1fr)` (not bare `1fr`) to prevent content overflow. Shared utilities: `formatNumber` (compact numbers) and `formatTimeAgo` (relative timestamps) in [`src/utils/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/).
+
+### Responsive Breakpoints (Phase 7)
+
+Two tablet tiers based on usage mode:
+
+| Breakpoint | Width | Layout | Navigation | Rationale |
+| ---------- | ----- | ------ | ---------- | --------- |
+| default | <640px | Single column | BottomNav | Mobile, single-thumb PWA mode |
+| `sm:` | 640px | Single column | BottomNav | Large phone |
+| `md:` | 768px | Enhanced column (alerts horizontal, StatGrid 4-col, map centered) | BottomNav | Portrait tablet |
+| `lg:` | 1024px | Map + sidebar (260px) | Header nav links | Landscape tablet, dual-hand website mode |
+| `xl:`+ | 1280px+ | _(Phase 8: Desktop — #168)_ | Header nav links | Desktop/ultrawide |
+
+**Sidebar layout at `lg:`:** Galaxy map fills the left column (`flex: 1`), sidebar on the right (`flex: 0 0 260px`) contains FactionTabs (icon-only) → StatGrid (2 columns) → EventCards (stacked). Timeline stays full-width below the map+sidebar row.
+
+**BottomNav ↔ HeaderNav transition:** Below `lg:`, BottomNav provides page navigation (bottom tab bar, thumb-reachable). At `lg:+`, BottomNav hides and HeaderNav appears in the header with the same destinations plus a pulsing red "Live" indicator. This reflects the shift from single-thumb app mode to dual-hand website mode.
 
 ## Conventions
 
