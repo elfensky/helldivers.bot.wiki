@@ -33,6 +33,7 @@ Mobile-first single-column layout (Phase 6), with tablet responsive breakpoints 
 | `EventCard`       | [`src/components/h1/Galaxy/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Galaxy/)        | Per-faction sector progress card (CAPTURING/DEFENDING/ATTACKING)                   |
 | `Galaxy`          | [`src/components/h1/Galaxy/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Galaxy/)        | Map wrapper. Max-width constrained at `md:`, fills left column at `lg:`            |
 | `Event`           | [`src/components/h1/Event/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Event/)         | Timeline data card with right-side accent, status-based tinting                    |
+| `TimelineSection` | [`src/components/h1/Timeline/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Timeline/)    | Event log with date grouping, W/L summaries, and vertical rail (desktop)           |
 | `Alerts`          | [`src/components/h1/Alerts/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/components/h1/Alerts/)        | Alert banners. Vertical stack on mobile, horizontal scroll at `md:+`               |
 
 Data cards use CSS Grid with a right-side accent line (4-6px). Event cards tint backgrounds by status (green=success, red=fail, yellow border=active). Grid columns use `minmax(0, 1fr)` (not bare `1fr`) to prevent content overflow. Shared utilities: `formatNumber` (compact numbers) and `formatTimeAgo` (relative timestamps) in [`src/utils/`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/).
@@ -47,9 +48,11 @@ Two tablet tiers based on usage mode:
 | `sm:` | 640px | Single column | BottomNav | Large phone |
 | `md:` | 768px | Enhanced column (alerts horizontal, StatGrid 4-col, map centered) | BottomNav | Portrait tablet |
 | `lg:` | 1024px | Map + sidebar (260px) | Header nav links | Landscape tablet, dual-hand website mode |
-| `xl:`+ | 1280px+ | _(Phase 8: Desktop — #168)_ | Header nav links | Desktop/ultrawide |
+| `xl:`+ | 1280px+ | Wider card grids (4-col timeline) | Header nav links | Desktop/ultrawide |
 
-**Sidebar layout at `lg:`:** Galaxy map fills the left column (`flex: 1`), sidebar on the right (`flex: 0 0 260px`) contains FactionTabs (icon-only) → StatGrid (2 columns) → EventCards (stacked). Timeline stays full-width below the map+sidebar row.
+**Sidebar layout at `lg:`:** Galaxy map fills the left column, sidebar on the right (`minmax(260px, 1fr)`) contains FactionTabs (icon-only) → StatGrid (2 columns) → EventCards (stacked). Timeline stays full-width below the map+sidebar row.
+
+**Timeline rail (desktop `md:+`):** Each day in the Event Log has a vertical rail column (18px) with a ghost-bordered circle (aligned to the day header text via CSS grid) and colored dots positioned proportionally by time-of-day. Dots are 8px circles colored by event status (green=success, red=fail, yellow=active). Non-consecutive days are separated by horizontal tick marks on the rail line. A continuous 2px vertical line runs behind all rail elements.
 
 **BottomNav ↔ HeaderNav transition:** Below `lg:`, BottomNav provides page navigation (bottom tab bar, thumb-reachable). At `lg:+`, BottomNav hides and HeaderNav appears in the header with the same destinations plus a pulsing red "Live" indicator. This reflects the shift from single-thumb app mode to dual-hand website mode.
 
