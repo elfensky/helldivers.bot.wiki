@@ -33,8 +33,10 @@ This document is the canonical reference for the PostgreSQL schema managed by Pr
     - [Settings](#settings)
     - [Review](#review)
     - [ApiKey](#apikey)
-6. [App Configuration Model](#6-app-configuration-model)
-7. [Index and Constraint Summary](#7-index-and-constraint-summary)
+6. [Push Notifications](#6-push-notifications)
+    - [push_subscription](#push_subscription)
+7. [App Configuration Model](#7-app-configuration-model)
+8. [Index and Constraint Summary](#8-index-and-constraint-summary)
 
 ---
 
@@ -687,7 +689,27 @@ Application API keys for external consumers. The key itself is the UUIDv7 `id`. 
 
 ---
 
-## 6. App Configuration Model
+## 6. Push Notifications
+
+### push_subscription
+
+Stores Web Push API subscriptions for server-initiated push notifications. Subscriptions are anonymous (no user link required). Created via `POST /api/notifications/subscribe`, removed on unsubscribe or when the push service returns 410/404 (stale endpoint).
+
+| Column | Type | Constraints | Description |
+|--------|------|-------------|-------------|
+| `id` | Int | PK, auto-increment | Sequential identifier |
+| `endpoint` | String | Unique, indexed | Push service endpoint URL (max ~2048 chars) |
+| `keys_p256dh` | String | Required | ECDH public key (base64) |
+| `keys_auth` | String | Required | Auth secret (base64) |
+| `created_at` | DateTime | Default `now()` | Subscription creation time |
+
+**Relationships:** None (standalone table, not linked to User).
+
+**Used by:** `src/update/pushNotifier.mjs` (queries all subscriptions on event transitions), `src/app/api/notifications/subscribe/route.js` (CRUD).
+
+---
+
+## 7. App Configuration Model
 
 ### App
 

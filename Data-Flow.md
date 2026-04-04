@@ -667,5 +667,6 @@ Validates `season` with `isValidNumber.safeParse` before constructing the reques
 ## Cross-references
 
 - See [[Database-Schema]] for table structures and column definitions.
-- See [[API-Reference]] for the `/api/h1/update` endpoint that triggers the status pipeline on each worker tick.
+- See [[Real-Time]] for the SSE live data streaming, toast notifications, and push notification systems that consume the update pipeline's output.
+- See [[API-Reference]] for the `/api/h1/update` endpoint that triggers the status pipeline on each worker tick, and `/api/h1/stream` for the SSE endpoint.
 - See [[Utilities-Reference]] for `tryCatch`, `getSeasonFromStatus`, `getSeasonFromSnapshot`, and the Zod validation schemas.

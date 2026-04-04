@@ -12,10 +12,12 @@
 3. [GET /api/h1/campaign](#3-get-apih1campaign)
 4. [POST /api/h1/rebroadcast](#4-post-apih1rebroadcast)
 5. [GET /api/h1/update (Internal)](#5-get-apih1update-internal)
-6. [OG Image (File Convention)](#6-og-image-file-convention)
-7. [Auth Routes](#7-auth-routes)
-8. [Method Not Allowed Pattern](#8-method-not-allowed-pattern)
-9. [OpenAPI Specification](#9-openapi-specification)
+6. [GET /api/h1/stream (SSE)](#6-get-apih1stream-sse)
+7. [POST/DELETE /api/notifications/subscribe](#7-postdelete-apinotificationssubscribe)
+8. [OG Image (File Convention)](#8-og-image-file-convention)
+9. [Auth Routes](#9-auth-routes)
+10. [Method Not Allowed Pattern](#10-method-not-allowed-pattern)
+11. [OpenAPI Specification](#11-openapi-specification)
 
 ---
 
@@ -356,7 +358,100 @@ POST, PUT, DELETE, PATCH, OPTIONS → 405, standard envelope.
 
 ---
 
-## 6. OG Image (File Convention)
+## 6. GET /api/h1/stream (SSE)
+
+**Source:** [`src/app/api/h1/stream/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/h1/stream/route.js)
+
+**Auth:** None (public — serves the same data as the homepage).
+
+**Response:** Server-Sent Events stream (`text/event-stream`).
+
+| Header | Value |
+|--------|-------|
+| Content-Type | text/event-stream |
+| Cache-Control | no-cache, no-store |
+| Connection | keep-alive |
+| X-Accel-Buffering | no |
+
+**Behavior:**
+
+1. Initializes SSE manager (LISTEN connection) on first request
+2. If manager is unhealthy → 503
+3. If connection limits exceeded (5/IP or 500 total) → stream closes immediately
+4. On connect: sends current cached campaign state
+5. On each `pg NOTIFY`: broadcasts updated state to all clients
+6. Heartbeat `:keepalive` comment every 15 seconds
+
+**Event format:**
+
+```
+id: 42
+data: {"data": {...}, "mapState": {...}}
+
+```
+
+Each event contains the full campaign state (same shape as `getCampaign()` response) and computed map state. BigInt values are serialized as numbers.
+
+**Client usage:** Connect via `new EventSource('/api/h1/stream')`. Built-in auto-reconnection.
+
+**Error Responses:**
+
+| Code | Condition |
+|------|-----------|
+| 503 | SSE manager LISTEN connection is down |
+
+---
+
+## 7. POST/DELETE /api/notifications/subscribe
+
+**Source:** [`src/app/api/notifications/subscribe/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/notifications/subscribe/route.js)
+
+**Auth:** None (anonymous subscriptions).
+
+### POST — Subscribe
+
+**Request body (JSON):**
+
+```json
+{
+    "endpoint": "https://fcm.googleapis.com/...",
+    "keys": {
+        "p256dh": "base64-encoded-key",
+        "auth": "base64-encoded-secret"
+    }
+}
+```
+
+**Validation (Zod):**
+
+| Field | Rule |
+|-------|------|
+| `endpoint` | `z.string().url().max(2048)` |
+| `keys.p256dh` | `z.string().regex(/^[A-Za-z0-9+/=_-]+$/).max(256)` |
+| `keys.auth` | `z.string().regex(/^[A-Za-z0-9+/=_-]+$/).max(256)` |
+
+**Response (201):** `{ subscribed: true }` (standard envelope)
+
+### DELETE — Unsubscribe
+
+**Request body (JSON):**
+
+```json
+{ "endpoint": "https://fcm.googleapis.com/..." }
+```
+
+**Response (200):** `{ unsubscribed: true }` (standard envelope)
+
+**Error Responses:**
+
+| Code | Condition |
+|------|-----------|
+| 400 | Invalid JSON or failed Zod validation |
+| 500 | Database error |
+
+---
+
+## 8. OG Image (File Convention)
 
 **Source:** [`src/app/opengraph-image.jsx`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/opengraph-image.jsx)
 
