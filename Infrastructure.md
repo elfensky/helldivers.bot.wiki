@@ -187,7 +187,7 @@ register()   [src/instrumentation.js]
         │   ├── checkDatabase()    → POSTGRES_URL
         │   ├── checkUpdates()     → UPDATE_KEY, UPDATE_INTERVAL (PORT optional, defaults 3000)
         │   ├── checkAnalytics()   → UMAMI_SITE_ID, SENTRY_AUTH_TOKEN
-        │   ├── checkAuth()        → AUTH_SECRET, AUTH_TRUST_HOST, AUTH_DISCORD_ID/SECRET, AUTH_GITHUB_ID/SECRET
+        │   ├── checkAuth()        → BETTER_AUTH_SECRET, AUTH_DISCORD_ID/SECRET, AUTH_GITHUB_ID/SECRET
         │   ├── checkEmail()       → EMAIL_SERVER_USER/PASSWORD/HOST/PORT, EMAIL_FROM
         │   └── Error → throw (crashes the process)
         │
@@ -290,19 +290,17 @@ All required variables are checked at startup by `initializeEnvironmentVariables
 | `UMAMI_SITE_ID`         | Yes      | Analytics      | Umami website tracking ID                                                                                |
 | `UMAMI_SITE_URL`        | No\*     | Analytics      | Umami instance URL; used in fetch calls but not validated at startup                                     |
 | `SENTRY_AUTH_TOKEN`     | Yes      | Error tracking | Sentry/Bugsink authentication token                                                                      |
-| `AUTH_SECRET`           | Yes      | Auth           | NextAuth.js session secret; 128+ characters recommended                                                  |
-| `AUTH_TRUST_HOST`       | Yes      | Auth           | Tells NextAuth.js to trust the `X-Forwarded-Host` header from the reverse proxy                          |
+| `BETTER_AUTH_SECRET`    | Yes      | Auth           | BetterAuth session encryption secret; 128+ characters recommended                                        |
+| `BETTER_AUTH_URL`       | No       | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`). Used in `auth.js` but not validated at startup  |
 | `AUTH_DISCORD_ID`       | Yes      | Auth           | Discord OAuth application client ID                                                                      |
 | `AUTH_DISCORD_SECRET`   | Yes      | Auth           | Discord OAuth application client secret                                                                  |
 | `AUTH_GITHUB_ID`        | Yes      | Auth           | GitHub OAuth application client ID                                                                       |
 | `AUTH_GITHUB_SECRET`    | Yes      | Auth           | GitHub OAuth application client secret                                                                   |
-| `AUTH_GOOGLE_ID`        | No       | Auth           | Google OAuth application client ID (provider exists in `.example.env` but is commented out in `auth.js`) |
-| `AUTH_GOOGLE_SECRET`    | No       | Auth           | Google OAuth application client secret (commented out)                                                   |
-| `EMAIL_SERVER_USER`     | Yes      | Email          | SMTP username                                                                                            |
-| `EMAIL_SERVER_PASSWORD` | Yes      | Email          | SMTP password                                                                                            |
-| `EMAIL_SERVER_HOST`     | Yes      | Email          | SMTP server hostname                                                                                     |
-| `EMAIL_SERVER_PORT`     | Yes      | Email          | SMTP port (e.g., `587`)                                                                                  |
-| `EMAIL_FROM`            | Yes      | Email          | Sender address for magic link emails                                                                     |
+| `EMAIL_SERVER_USER`     | Yes\*    | Email          | SMTP username. \*Checked at startup but no email auth is currently configured                            |
+| `EMAIL_SERVER_PASSWORD` | Yes\*    | Email          | SMTP password. \*Checked at startup but unused                                                           |
+| `EMAIL_SERVER_HOST`     | Yes\*    | Email          | SMTP server hostname. \*Checked at startup but unused                                                    |
+| `EMAIL_SERVER_PORT`     | Yes\*    | Email          | SMTP port (e.g., `587`). \*Checked at startup but unused                                                 |
+| `EMAIL_FROM`            | Yes\*    | Email          | Sender address. \*Checked at startup but unused (magic link auth was removed in v0.25.0)                 |
 | `SKIP_MIGRATIONS`       | No       | Docker         | Set to `"true"` in the app container; has no effect on initialization logic currently but signals intent |
 | `NODE_ENV`              | No       | App            | `development`, `staging`, or `production`; affects OpenAPI spec behavior and worker path resolution      |
 | `NEXT_RUNTIME`          | Internal | Next.js        | Set automatically by Next.js; controls which Sentry config and init steps run                            |

@@ -88,13 +88,13 @@ No global thresholds are set yet — add them once meaningful coverage exists.
 
 The setup file runs before each test file and provides mocks for:
 
-### NextAuth v5
+### BetterAuth
 
 ```js
 // Default: logged out (null session)
 // Override in tests:
 import { auth } from '@/auth';
-vi.mocked(auth).mockResolvedValue(createMockSession());
+vi.mocked(auth.api.getSession).mockResolvedValue(createMockSession());
 ```
 
 ### Prisma Client
@@ -127,7 +127,7 @@ Wraps `new Request()` for API route handler tests. Sets `content-type: applicati
 
 ### createMockSession(overrides)
 
-Returns a NextAuth v5 session object with sensible defaults (test user, 24h expiry). Merge overrides for custom scenarios.
+Returns a BetterAuth session object with `user` and `session` sub-objects (test user, 24h expiry). Merge overrides for custom scenarios.
 
 ### createMockModel()
 

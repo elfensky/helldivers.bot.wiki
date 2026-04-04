@@ -465,35 +465,49 @@ Previously served from `/api/og` as a manual route. Migrated to the file convent
 
 ---
 
-## 7. Auth Routes
+## 9. Auth Routes
 
-**Path:** `/api/auth/[...nextauth]`
+**Path:** `/api/auth/[...all]`
 
-**Source:** [`src/app/api/auth/[...nextauth]/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/auth/[...nextauth]/route.js)
+**Source:** [`src/app/api/auth/[...all]/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/auth/[...all]/route.js)
 
-**Implementation:** The route file re-exports `{ GET, POST }` from the NextAuth.js v5 `handlers` object configured in [`src/auth.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/auth.js).
+**Implementation:** Uses `toNextJsHandler(auth)` from `better-auth/next-js` to delegate all `/api/auth/*` requests to [BetterAuth](https://www.better-auth.com/). The handler exports `{ GET, POST }`.
 
 **Providers:**
 
 - Discord OAuth (`AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET`)
-- GitHub OAuth (configured in [`src/auth.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/auth.js); requires `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`)
-- Nodemailer magic links (available in auth configuration but commented out in the active provider list)
+- GitHub OAuth (`AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`)
 
-**Session strategy:** Database-backed via Prisma adapter. Sessions are stored in the `Session` table, not in JWTs. This means session validity requires a database query on each request.
+No email/password or magic link authentication is configured.
 
-**Endpoints handled by NextAuth.js** (not exhaustive — framework-managed):
+**Session strategy:** Database-backed via Prisma adapter. Sessions are stored in the `Session` table with an opaque `token` field, not in JWTs. Session validity requires a database query on each request.
 
-| Path                         | Method | Purpose                     |
-| ---------------------------- | ------ | --------------------------- |
-| `/api/auth/signin`           | GET    | Sign-in page redirect       |
-| `/api/auth/signin/discord`   | POST   | Initiate Discord OAuth flow |
-| `/api/auth/callback/discord` | GET    | OAuth callback              |
-| `/api/auth/signout`          | POST   | Sign out                    |
-| `/api/auth/session`          | GET    | Current session JSON        |
+**Key endpoints handled by BetterAuth** (not exhaustive — framework-managed):
+
+| Path                                   | Method | Purpose                              |
+| -------------------------------------- | ------ | ------------------------------------ |
+| `/api/auth/sign-in/social`             | POST   | Initiate OAuth flow for a provider   |
+| `/api/auth/callback/:provider`         | GET    | OAuth callback from provider         |
+| `/api/auth/sign-out`                   | POST   | Sign out (revoke session)            |
+| `/api/auth/get-session`                | GET    | Current session JSON                 |
+
+**Server-side session retrieval:**
+
+```js
+import { auth } from '@/auth';
+import { headers } from 'next/headers';
+
+const session = await auth.api.getSession({ headers: await headers() });
+// Returns { user, session } or null
+```
+
+**Client-side auth:** See [`src/auth-client.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/auth-client.js) for `signIn()`, `signOut()`, and `useSession` hook.
+
+See [[Authentication]] for full architecture documentation.
 
 ---
 
-## 8. Method Not Allowed Pattern
+## 10. Method Not Allowed Pattern
 
 All routes except auth export explicit handlers for unused HTTP methods. The pattern used throughout:
 
@@ -514,7 +528,7 @@ The rebroadcast route deviates: it uses `rebroadcastErrorResponse(5)` instead of
 
 ---
 
-## 9. OpenAPI Specification
+## 11. OpenAPI Specification
 
 **Source:** [`src/utils/openapi.registry.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/openapi.registry.mjs)
 

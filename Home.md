@@ -6,6 +6,7 @@ Welcome to the technical documentation for [helldivers.bot](https://helldivers.b
 
 * [[Overview]] — Project structure and design system
 * [[Infrastructure]] — Docker, CI/CD, environment variables
+* [[Authentication]] — BetterAuth architecture, session handling, auth guards
 * [[Database-Schema]] — Prisma schema, relationships, indexes
 * [[Data-Flow]] — Data pipeline architecture
 * [[API-Reference]] — HTTP endpoints and contracts

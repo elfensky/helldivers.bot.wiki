@@ -6,6 +6,7 @@
 
 * [[Overview]]
 * [[Infrastructure]]
+* [[Authentication]]
 * [[Database-Schema]]
 * [[Data-Flow]]
 * [[Real-Time]]

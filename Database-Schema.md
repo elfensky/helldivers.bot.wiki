@@ -28,8 +28,7 @@ This document is the canonical reference for the PostgreSQL schema managed by Pr
     - [User](#user)
     - [Account](#account)
     - [Session](#session)
-    - [VerificationToken](#verificationtoken)
-    - [Authenticator](#authenticator)
+    - [Verification](#verification)
     - [Settings](#settings)
     - [Review](#review)
     - [ApiKey](#apikey)
@@ -187,7 +186,6 @@ erDiagram
 
     User ||--o{ Account : "accounts"
     User ||--o{ Session : "sessions"
-    User ||--o{ Authenticator : "Authenticator"
     User ||--o| Settings : "settings"
     User ||--o{ Review : "reviews"
     User ||--o{ ApiKey : "apiKeys"
@@ -196,34 +194,36 @@ erDiagram
         String   id            PK
         String   username      UK
         String   email         UK
+        Boolean  emailVerified
         String   role
+        Boolean  banned
         DateTime createdAt
         DateTime updatedAt
     }
 
     Account {
-        String id               PK
-        String userId           FK "unique"
-        String provider
-        String providerAccountId
+        String   id         PK
+        String   userId     FK
+        String   accountId
+        String   providerId
+        DateTime accessTokenExpiresAt
+        DateTime refreshTokenExpiresAt
     }
 
     Session {
-        String   id           PK
-        String   sessionToken UK
-        String   userId       FK
-        DateTime expires
+        String   id        PK
+        String   token     UK
+        String   userId    FK
+        DateTime expiresAt
+        String   ipAddress
+        String   userAgent
     }
 
-    VerificationToken {
+    Verification {
+        String   id         PK
         String   identifier
-        String   token
-        DateTime expires
-    }
-
-    Authenticator {
-        String  credentialID UK
-        String  userId       FK
+        String   value
+        DateTime expiresAt
     }
 
     Settings {
@@ -529,11 +529,11 @@ Stores the latest raw response for `get_snapshots` keyed by season. Same structu
 
 ## 5. Auth and User Models
 
-These models implement [NextAuth.js v5](https://authjs.dev/) with the Prisma adapter, plus application-specific extensions.
+These models implement [BetterAuth](https://www.better-auth.com/) with the Prisma adapter, plus application-specific extensions. Authentication is OAuth-only (Discord and GitHub providers). See [[Authentication]] for architecture details.
 
 ### User
 
-Central user record. Extended beyond the NextAuth.js baseline with `username`, `role`, and application-specific relations.
+Central user record. Extended beyond the BetterAuth baseline with `username`, `role`, `banned`, and application-specific relations.
 
 | Field           | Prisma Type | PostgreSQL Type | Constraints / Notes                                                       |
 | --------------- | ----------- | --------------- | ------------------------------------------------------------------------- |
@@ -541,106 +541,84 @@ Central user record. Extended beyond the NextAuth.js baseline with `username`, `
 | `name`          | `String?`   | `TEXT`          | Display name, optional                                                    |
 | `username`      | `String?`   | `TEXT`          | `@unique` — intended to hold the user's Discord username                  |
 | `email`         | `String?`   | `TEXT`          | `@unique`                                                                 |
-| `emailVerified` | `DateTime?` | `TIMESTAMPTZ`   | Set when email is confirmed via magic link                                |
-| `image`         | `String?`   | `TEXT`          | Avatar URL. Dashboard supports loading from Gravatar and persisting here. |
+| `emailVerified` | `Boolean`   | `BOOLEAN`       | `@default(false)` — whether the user's email is confirmed                 |
+| `image`         | `String?`   | `TEXT`          | Avatar URL from OAuth provider or Gravatar fallback                       |
 | `role`          | `String`    | `TEXT`          | `@default("user")` — application role string, not an enum                 |
+| `banned`        | `Boolean`   | `BOOLEAN`       | `@default(false)` — banned users have sessions revoked on next request    |
 | `createdAt`     | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                                                         |
 | `updatedAt`     | `DateTime`  | `TIMESTAMPTZ`   | `@updatedAt`                                                              |
 
 **Relations:**
 
-| Field           | Type              | Notes                           |
-| --------------- | ----------------- | ------------------------------- |
-| `accounts`      | `Account[]`       | OAuth provider accounts         |
-| `sessions`      | `Session[]`       | Active sessions                 |
-| `Authenticator` | `Authenticator[]` | WebAuthn credentials (optional) |
-| `settings`      | `Settings?`       | One-to-one application settings |
-| `reviews`       | `Review[]`        | Blog-style review posts         |
-| `apiKeys`       | `ApiKey[]`        | API access keys                 |
+| Field      | Type        | Notes                           |
+| ---------- | ----------- | ------------------------------- |
+| `accounts` | `Account[]` | OAuth provider accounts         |
+| `sessions` | `Session[]` | Active sessions                 |
+| `settings` | `Settings?` | One-to-one application settings |
+| `reviews`  | `Review[]`  | Blog-style review posts         |
+| `apiKeys`  | `ApiKey[]`  | API access keys                 |
 
 ---
 
 ### Account
 
-Standard NextAuth.js OAuth account record. One row per OAuth provider per user.
+BetterAuth OAuth account record. Links a user to an OAuth provider. Multiple providers per user are supported (e.g., both Discord and GitHub linked to one account).
 
-| Field                      | Prisma Type | PostgreSQL Type | Constraints / Notes                    |
-| -------------------------- | ----------- | --------------- | -------------------------------------- |
-| `id`                       | `String`    | `TEXT`          | `@id @default(uuid(7))`                |
-| `userId`                   | `String`    | `TEXT`          | `@unique` FK → `User.id`               |
-| `type`                     | `String`    | `TEXT`          | OAuth type string                      |
-| `provider`                 | `String`    | `TEXT`          | e.g., `"discord"`, `"github"`          |
-| `providerAccountId`        | `String`    | `TEXT`          | Provider's identifier for this account |
-| `refresh_token`            | `String?`   | `TEXT`          | `@db.Text`                             |
-| `access_token`             | `String?`   | `TEXT`          | `@db.Text`                             |
-| `expires_at`               | `Int?`      | `INTEGER`       | Token expiry as Unix timestamp         |
-| `token_type`               | `String?`   | `TEXT`          |                                        |
-| `scope`                    | `String?`   | `TEXT`          |                                        |
-| `id_token`                 | `String?`   | `TEXT`          | `@db.Text`                             |
-| `session_state`            | `String?`   | `TEXT`          |                                        |
-| `refresh_token_expires_in` | `Int?`      | `INTEGER`       | GitHub-specific field                  |
-| `createdAt`                | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                      |
-| `updatedAt`                | `DateTime`  | `TIMESTAMPTZ`   | `@updatedAt`                           |
+| Field                      | Prisma Type  | PostgreSQL Type | Constraints / Notes                                    |
+| -------------------------- | ------------ | --------------- | ------------------------------------------------------ |
+| `id`                       | `String`     | `TEXT`          | `@id @default(uuid(7))`                                |
+| `userId`                   | `String`     | `TEXT`          | FK → `User.id`, `onDelete: Cascade`                    |
+| `accountId`                | `String`     | `TEXT`          | Provider's identifier for this account (replaces old `providerAccountId`) |
+| `providerId`               | `String`     | `TEXT`          | Provider name, e.g., `"discord"`, `"github"` (replaces old `provider`)   |
+| `accessToken`              | `String?`    | `TEXT`          | `@db.Text` — OAuth access token                       |
+| `refreshToken`             | `String?`    | `TEXT`          | `@db.Text` — OAuth refresh token                      |
+| `accessTokenExpiresAt`     | `DateTime?`  | `TIMESTAMPTZ`   | Access token expiry (replaces old integer `expires_at`) |
+| `refreshTokenExpiresAt`    | `DateTime?`  | `TIMESTAMPTZ`   | Refresh token expiry                                   |
+| `idToken`                  | `String?`    | `TEXT`          | `@db.Text` — OIDC identity token                      |
+| `scope`                    | `String?`    | `TEXT`          | OAuth scopes granted                                   |
+| `password`                 | `String?`    | `TEXT`          | Unused — present for BetterAuth email/password auth (not configured) |
+| `createdAt`                | `DateTime`   | `TIMESTAMPTZ`   | `@default(now())`                                      |
+| `updatedAt`                | `DateTime`   | `TIMESTAMPTZ`   | `@updatedAt`                                           |
 
-**Constraints:**
+**Indexes:** `@@index([userId])`
 
-| Type       | Fields                          |
-| ---------- | ------------------------------- |
-| `@unique`  | `userId`                        |
-| `@@unique` | `[provider, providerAccountId]` |
-| `@@index`  | `[userId]`                      |
-
-> `userId` carries both `@unique` and an FK. The `@unique` on `userId` means each user can have at most one linked account per the current schema. This is a deviation from the standard NextAuth.js template (which allows multiple providers per user) and may be intentional to simplify the current authentication model.
+> Unlike the previous NextAuth.js schema, `userId` no longer has a `@unique` constraint. BetterAuth allows multiple OAuth accounts per user, enabling users to link both Discord and GitHub.
 
 ---
 
 ### Session
 
-Standard NextAuth.js database session.
+BetterAuth database session. Each row represents an active session with metadata.
 
-| Field          | Prisma Type | PostgreSQL Type | Constraints / Notes     |
-| -------------- | ----------- | --------------- | ----------------------- |
-| `id`           | `String`    | `TEXT`          | `@id @default(uuid(7))` |
-| `sessionToken` | `String`    | `TEXT`          | `@unique`               |
-| `userId`       | `String`    | `TEXT`          | FK → `User.id`          |
-| `expires`      | `DateTime`  | `TIMESTAMPTZ`   | Session expiry          |
-| `createdAt`    | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`       |
-| `updatedAt`    | `DateTime`  | `TIMESTAMPTZ`   | `@updatedAt`            |
+| Field       | Prisma Type | PostgreSQL Type | Constraints / Notes                                       |
+| ----------- | ----------- | --------------- | --------------------------------------------------------- |
+| `id`        | `String`    | `TEXT`          | `@id @default(uuid(7))`                                   |
+| `token`     | `String`    | `TEXT`          | `@unique` — opaque session token (replaces old `sessionToken`) |
+| `userId`    | `String`    | `TEXT`          | FK → `User.id`, `onDelete: Cascade`                       |
+| `expiresAt` | `DateTime`  | `TIMESTAMPTZ`   | Session expiry (replaces old `expires`)                    |
+| `ipAddress` | `String?`   | `TEXT`          | Client IP at session creation                              |
+| `userAgent` | `String?`   | `TEXT`          | Client user agent at session creation                      |
+| `createdAt` | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                                          |
+| `updatedAt` | `DateTime`  | `TIMESTAMPTZ`   | `@updatedAt`                                               |
 
 **Indexes:** `@@index([userId])`
 
 ---
 
-### VerificationToken
+### Verification
 
-Standard NextAuth.js one-time tokens for magic link email authentication.
+BetterAuth verification tokens for email verification and other confirmation flows.
 
-| Field        | Prisma Type | PostgreSQL Type | Constraints / Notes                |
-| ------------ | ----------- | --------------- | ---------------------------------- |
-| `identifier` | `String`    | `TEXT`          | Typically the user's email address |
-| `token`      | `String`    | `TEXT`          | One-time token value               |
-| `expires`    | `DateTime`  | `TIMESTAMPTZ`   | Token expiry                       |
+| Field        | Prisma Type | PostgreSQL Type | Constraints / Notes                        |
+| ------------ | ----------- | --------------- | ------------------------------------------ |
+| `id`         | `String`    | `TEXT`          | `@id @default(uuid(7))`                    |
+| `identifier` | `String`    | `TEXT`          | Typically the user's email address          |
+| `value`      | `String`    | `TEXT`          | Verification token value (replaces old `token`) |
+| `expiresAt`  | `DateTime`  | `TIMESTAMPTZ`   | Token expiry                                |
+| `createdAt`  | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                           |
+| `updatedAt`  | `DateTime`  | `TIMESTAMPTZ`   | `@updatedAt`                                |
 
-**No surrogate PK.** The composite `@@unique([identifier, token])` serves as the effective primary key.
-
----
-
-### Authenticator
-
-Optional WebAuthn passkey support, provided by NextAuth.js.
-
-| Field                  | Prisma Type | PostgreSQL Type | Constraints / Notes                 |
-| ---------------------- | ----------- | --------------- | ----------------------------------- |
-| `credentialID`         | `String`    | `TEXT`          | `@unique`                           |
-| `userId`               | `String`    | `TEXT`          | FK → `User.id`, `onDelete: Cascade` |
-| `providerAccountId`    | `String`    | `TEXT`          |                                     |
-| `credentialPublicKey`  | `String`    | `TEXT`          |                                     |
-| `counter`              | `Int`       | `INTEGER`       | Replay-attack counter               |
-| `credentialDeviceType` | `String`    | `TEXT`          |                                     |
-| `credentialBackedUp`   | `Boolean`   | `BOOLEAN`       |                                     |
-| `transports`           | `String?`   | `TEXT`          | Optional transport hints            |
-
-**Composite PK:** `@@id([userId, credentialID])`
+**Constraints:** `@@unique([identifier, value])` — composite uniqueness on identifier + value pair.
 
 ---
 
@@ -673,19 +651,19 @@ Blog-style user-submitted content. Currently unpublished by default, suggesting 
 
 ### ApiKey
 
-Application API keys for external consumers. The key itself is the UUIDv7 `id`. The `hash` (MD5 of the key) is what is stored for lookup — the plaintext key is never stored after creation, making the `visible` field the only partially-readable remnant.
+Application API keys for external consumers. A random UUID is generated as the key, SHA-256 hashed for storage. The plaintext key is shown once at creation and never stored, making the `visible` field the only partially-readable remnant.
 
-| Field         | Prisma Type | PostgreSQL Type | Constraints / Notes                                                               |
-| ------------- | ----------- | --------------- | --------------------------------------------------------------------------------- |
-| `id`          | `String`    | `TEXT`          | `@id @default(uuid(7))` — this UUID **is** the API key issued to the user         |
-| `hash`        | `String`    | `TEXT`          | `@unique` — MD5 hash of `id`. Used for constant-time lookup on incoming requests. |
-| `visible`     | `String`    | `TEXT`          | Last 4 characters of the key, for display in the dashboard (e.g., `"...a3f2"`)    |
-| `userId`      | `String`    | `TEXT`          | FK → `User.id`                                                                    |
-| `description` | `String`    | `TEXT`          | User-provided label for the key                                                   |
-| `createdAt`   | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                                                                 |
-| `enabled`     | `Boolean`   | `BOOLEAN`       | `@default(true)` — keys can be disabled without deletion                          |
+| Field         | Prisma Type | PostgreSQL Type | Constraints / Notes                                                                   |
+| ------------- | ----------- | --------------- | ------------------------------------------------------------------------------------- |
+| `id`          | `String`    | `TEXT`          | `@id @default(uuid(7))` — surrogate PK                                                |
+| `hash`        | `String`    | `TEXT`          | `@unique` — SHA-256 hash of the API key. Used for constant-time lookup on incoming requests. |
+| `visible`     | `String`    | `TEXT`          | Last 4 characters of the key, for display in the dashboard (e.g., `"...a3f2"`)        |
+| `userId`      | `String`    | `TEXT`          | FK → `User.id`, `onDelete: Cascade`                                                   |
+| `description` | `String`    | `TEXT`          | User-provided label for the key                                                       |
+| `createdAt`   | `DateTime`  | `TIMESTAMPTZ`   | `@default(now())`                                                                     |
+| `enabled`     | `Boolean`   | `BOOLEAN`       | `@default(true)` — keys can be disabled without deletion                              |
 
-> **Security note:** MD5 is used here as a fast lookup hash, not as a cryptographic protection. The key space is UUIDv7 (128 bits of entropy), which provides the actual security. The MD5 hash allows O(1) database lookups without storing the raw key.
+> **Security note:** SHA-256 is used as a one-way hash for key lookup. The key space is a random UUID (128 bits of entropy), which provides the actual security. The hash allows O(1) database lookups without storing the raw key. Validation logic is in `src/db/queries/validateApiKey.mjs`.
 
 ---
 
@@ -755,14 +733,10 @@ This table enumerates every uniqueness constraint and index across the schema.
 | `rebroadcast_snapshot`  | `@unique`       | `season`                        | One raw snapshot record per season          |
 | `User`                  | `@unique`       | `username`                      |                                             |
 | `User`                  | `@unique`       | `email`                         |                                             |
-| `Account`               | `@unique`       | `userId`                        | One OAuth account per user (current schema) |
-| `Account`               | `@@unique`      | `[provider, providerAccountId]` | Standard NextAuth.js constraint             |
 | `Account`               | `@@index`       | `[userId]`                      |                                             |
-| `Session`               | `@unique`       | `sessionToken`                  |                                             |
+| `Session`               | `@unique`       | `token`                         | Opaque session token                        |
 | `Session`               | `@@index`       | `[userId]`                      |                                             |
-| `VerificationToken`     | `@@unique`      | `[identifier, token]`           | Composite PK for magic link tokens          |
-| `Authenticator`         | `@unique`       | `credentialID`                  |                                             |
-| `Authenticator`         | `@@id`          | `[userId, credentialID]`        | Composite PK                                |
+| `Verification`          | `@@unique`      | `[identifier, value]`           | Composite uniqueness for verification tokens |
 | `Settings`              | `@id`           | `userId`                        | PK is also the FK                           |
 | `Settings`              | `@unique`       | `userId`                        | Redundant given `@id`, but explicit         |
 | `ApiKey`                | `@unique`       | `hash`                          | MD5 hash lookup                             |
