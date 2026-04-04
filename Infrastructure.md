@@ -187,8 +187,7 @@ register()   [src/instrumentation.js]
         │   ├── checkDatabase()    → POSTGRES_URL
         │   ├── checkUpdates()     → UPDATE_KEY, UPDATE_INTERVAL (PORT optional, defaults 3000)
         │   ├── checkAnalytics()   → UMAMI_SITE_ID, SENTRY_AUTH_TOKEN
-        │   ├── checkAuth()        → BETTER_AUTH_SECRET, AUTH_DISCORD_ID/SECRET, AUTH_GITHUB_ID/SECRET
-        │   ├── checkEmail()       → EMAIL_SERVER_USER/PASSWORD/HOST/PORT, EMAIL_FROM
+        │   ├── checkAuth()        → BETTER_AUTH_SECRET, BETTER_AUTH_URL, AUTH_DISCORD_ID/SECRET, AUTH_GITHUB_ID/SECRET
         │   └── Error → throw (crashes the process)
         │
         ├── Step 2: initializeOpenApiSpec()            [src/utils/initialize.openapi.mjs]
@@ -291,16 +290,11 @@ All required variables are checked at startup by `initializeEnvironmentVariables
 | `UMAMI_SITE_URL`        | No\*     | Analytics      | Umami instance URL; used in fetch calls but not validated at startup                                     |
 | `SENTRY_AUTH_TOKEN`     | Yes      | Error tracking | Sentry/Bugsink authentication token                                                                      |
 | `BETTER_AUTH_SECRET`    | Yes      | Auth           | BetterAuth session encryption secret; 128+ characters recommended                                        |
-| `BETTER_AUTH_URL`       | No       | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`). Used in `auth.js` but not validated at startup  |
+| `BETTER_AUTH_URL`       | Yes      | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`; production: `https://helldivers.bot`)            |
 | `AUTH_DISCORD_ID`       | Yes      | Auth           | Discord OAuth application client ID                                                                      |
 | `AUTH_DISCORD_SECRET`   | Yes      | Auth           | Discord OAuth application client secret                                                                  |
 | `AUTH_GITHUB_ID`        | Yes      | Auth           | GitHub OAuth application client ID                                                                       |
 | `AUTH_GITHUB_SECRET`    | Yes      | Auth           | GitHub OAuth application client secret                                                                   |
-| `EMAIL_SERVER_USER`     | Yes\*    | Email          | SMTP username. \*Checked at startup but no email auth is currently configured                            |
-| `EMAIL_SERVER_PASSWORD` | Yes\*    | Email          | SMTP password. \*Checked at startup but unused                                                           |
-| `EMAIL_SERVER_HOST`     | Yes\*    | Email          | SMTP server hostname. \*Checked at startup but unused                                                    |
-| `EMAIL_SERVER_PORT`     | Yes\*    | Email          | SMTP port (e.g., `587`). \*Checked at startup but unused                                                 |
-| `EMAIL_FROM`            | Yes\*    | Email          | Sender address. \*Checked at startup but unused (magic link auth was removed in v0.25.0)                 |
 | `SKIP_MIGRATIONS`       | No       | Docker         | Set to `"true"` in the app container; has no effect on initialization logic currently but signals intent |
 | `NODE_ENV`              | No       | App            | `development`, `staging`, or `production`; affects OpenAPI spec behavior and worker path resolution      |
 | `NEXT_RUNTIME`          | Internal | Next.js        | Set automatically by Next.js; controls which Sentry config and init steps run                            |
