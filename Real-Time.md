@@ -183,14 +183,142 @@ Generate keys: `npx web-push generate-vapid-keys`
 
 Source: [`public/sw.js`](https://github.com/elfensky/helldivers.bot/blob/develop/public/sw.js)
 
+Hand-written service worker (no Serwist/Workbox) handling five concerns:
+
 | Handler | Purpose |
 |---------|---------|
-| `install` | Cache app shell (versioned cache name) |
-| `fetch` | Stale-while-revalidate for shell assets; **skips** `/api/*` and SSE |
-| `push` | Parse payload, show `showNotification()` |
+| `install` | Precache 14 shell assets (fonts, icons, logo, galaxy SVG, manifest). Does **not** call `skipWaiting()` |
+| `activate` | Clean old caches, call `clients.claim()` |
+| `message` | Listen for `{ type: 'SKIP_WAITING' }` from client → call `skipWaiting()` |
+| `fetch` | Network-first for navigation; stale-while-revalidate for assets; **skips** `/api/*` |
+| `push` | Parse payload, validate icon is same-origin, show `showNotification()` |
 | `notificationclick` | Focus existing tab or open new one |
 
 Registered via `ServiceWorkerRegister` client component in root layout.
+
+### Caching Strategy
+
+```mermaid
+graph LR
+    REQ["Incoming Request"] --> CHECK{"request.mode?"}
+    CHECK -->|navigate| NF["Network-First"]
+    CHECK -->|other GET| SWR["Stale-While-Revalidate"]
+    CHECK -->|"/api/*"| BYPASS["Bypass SW"]
+
+    NF --> NET1["Try network"]
+    NET1 -->|success| CACHE1["Cache response + return"]
+    NET1 -->|fail| FALLBACK["Return cached HTML<br/>or 503 Offline"]
+
+    SWR --> CACHED["Return cached if exists"]
+    CACHED --> BG["Background: fetch + update cache"]
+    SWR -->|no cache| NET2["Fetch from network"]
+
+    style REQ fill:#1e293b,stroke:#3b82f6,color:#60a5fa
+    style CHECK fill:#1a1a2e,stroke:#a855f7,color:#c084fc
+    style NF fill:#164e63,stroke:#06b6d4,color:#22d3ee
+    style SWR fill:#164e63,stroke:#06b6d4,color:#22d3ee
+    style BYPASS fill:#1c1917,stroke:#f59e0b,color:#fbbf24
+    style NET1 fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+    style NET2 fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+    style CACHE1 fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+    style CACHED fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+    style BG fill:#0f1a0f,stroke:#22c55e,color:#4ade80
+    style FALLBACK fill:#2d1b1b,stroke:#ef4444,color:#f87171
+```
+
+**Why network-first for HTML:** Next.js HTML documents reference content-hashed `_next/static/chunks/abc123.js` URLs. Serving cached HTML from a previous deploy would reference chunk URLs that no longer exist on the server, causing broken JavaScript.
+
+### Precached Shell Assets
+
+```
+/, /icon.svg, /apple-icon.png, /site.webmanifest,
+/fonts/insignia.regular.otf,
+/icons/superearth.webp, /icons/faction0-3.webp,
+/icons/attack.webp, /icons/defend.webp,
+/images/logo.webp, /svgs/galaxy.svg
+```
+
+> **Maintenance note:** If you add icons or static assets to `public/`, update the `SHELL_ASSETS` array in `sw.js`.
+
+---
+
+## PWA Update Lifecycle
+
+When a new service worker is deployed, the app uses a controlled two-phase update flow instead of immediately activating the new version.
+
+### Update Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant NewSW as New Service Worker
+    participant Client as ServiceWorkerRegister
+    participant User
+
+    Browser->>NewSW: Download new sw.js
+    NewSW->>NewSW: install event (cache shell)
+    NewSW->>NewSW: Enter 'waiting' state
+    Browser->>Client: registration.waiting detected
+    Client->>User: Sonner toast "App update available" [Reload]
+    Client->>Client: Store deadline = now + 30min
+
+    alt User clicks Reload
+        User->>Client: Click action
+    else 30 minutes elapsed (visibility check)
+        Client->>Client: visibilitychange → deadline passed
+    end
+
+    Client->>NewSW: postMessage({ type: 'SKIP_WAITING' })
+    NewSW->>NewSW: skipWaiting() → activate
+    Browser->>Client: controllerchange event (all tabs)
+    Client->>Browser: window.location.reload()
+```
+
+### Design Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| No immediate `skipWaiting()` | Prevents mid-session disruption while users view live SSE data |
+| Visibility-based deadline | iOS Safari suspends `setTimeout` in background tabs; storing a deadline timestamp and checking on `visibilitychange` is reliable |
+| Boolean guard on `controllerchange` | Prevents reload loops on first-ever SW install (where there's no "old" controller) |
+| Multi-tab reload | `controllerchange` fires in all tabs simultaneously — correct for a dashboard app |
+| SSE safety | API routes bypass SW entirely; page reload creates a fresh `EventSource` |
+
+### First Deploy Migration
+
+Existing users with the old SW (which calls `skipWaiting()` immediately) will see the new SW activate instantly — a one-time migration. After that, all users have the controlled update flow.
+
+---
+
+## PWA Metadata
+
+Source: [`src/app/site.webmanifest`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/site.webmanifest)
+
+| Property | Value | Purpose |
+|----------|-------|---------|
+| `display` | `standalone` | App launches without browser chrome |
+| `orientation` | `portrait` | Mobile-first dashboard layout |
+| `start_url` | `/` | Required for Chrome install prompt |
+| `short_name` | `HD Bot` | Home screen label (under 12-char limit) |
+| `theme_color` | `#282828` | Colors browser chrome |
+| `background_color` | `#282828` | Splash screen background |
+| Icon purpose | `any maskable` | Works in both standard and adaptive contexts |
+
+### Layout Metadata (`src/app/layout.jsx`)
+
+- `manifest: '/site.webmanifest'` — links manifest in `<head>`
+- `themeColor: '#282828'` — `<meta name="theme-color">`
+- `appleWebApp: { capable, statusBarStyle: 'black-translucent' }` — iOS standalone mode
+- 20 portrait `apple-touch-startup-image` links for iOS splash screens
+
+### Offline Behavior
+
+When offline, the app loads the cached shell and displays last known war data:
+
+1. **Shell**: SW serves cached HTML + assets → app renders visually complete
+2. **Data**: `useLiveData` hook falls back to `localStorage` cache (`hd1-live-cache`)
+3. **Status**: `ConnectionStatus` shows red "Offline" indicator
+4. **Timestamps**: "Last updated X ago" shows data staleness
 
 ---
 
@@ -222,7 +350,9 @@ Registered via `ServiceWorkerRegister` client component in root layout.
 | `src/features/dashboard/ConnectionStatus.jsx` | Live/reconnecting/offline indicator |
 | `src/update/pushNotifier.mjs` | Server-side push fan-out |
 | `src/app/api/notifications/subscribe/route.js` | Push subscription CRUD |
-| `public/sw.js` | Service worker |
+| `public/sw.js` | Service worker (caching + push + controlled updates) |
+| `src/app/site.webmanifest` | PWA manifest (install, icons, orientation) |
+| `public/splash/*.png` | iOS splash screens (20 portrait images) |
 
 ---
 

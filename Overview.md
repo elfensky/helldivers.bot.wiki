@@ -11,6 +11,7 @@ Deep technical reference for helldivers.bot internals. For conventions and worki
 | [[Data-Flow]]                     | Update pipeline from official API through validation to database, worker thread lifecycle, two-table strategy |
 | [[API-Reference]]             | Every API endpoint: request format, response shapes, error codes, authentication                              |
 | [[Utilities-Reference]] | Shared utilities and Zod validation schemas — signatures, behavior, usage patterns                            |
+| [[Real-Time]]                       | SSE live streaming, toast/web/push notifications, service worker, PWA update lifecycle, caching, offline      |
 | [[Testing]]                         | Vitest + Playwright setup, test conventions, mock factories, API route testing patterns                       |
 
 ## Design System (Phase 5)

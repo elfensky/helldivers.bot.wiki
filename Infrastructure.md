@@ -329,7 +329,47 @@ The staging CI workflow passes `NODE_ENV=staging` as a Docker build arg. At runt
 
 ---
 
+## Section 5: PWA Assets
+
+The app is an installable Progressive Web App. PWA assets are static files that ship with the build — no build-time generation step is needed.
+
+### Web App Manifest
+
+Source: `src/app/site.webmanifest` (auto-served by Next.js from the app directory)
+
+Linked in `<head>` via `metadata.manifest` in `src/app/layout.jsx`. Contains `start_url`, `scope`, `orientation: portrait`, and two icons with `purpose: "any maskable"`.
+
+### iOS Splash Screens
+
+20 portrait PNG images in `public/splash/` covering all current iPhone and iPad device sizes. Generated once via `npx pwa-asset-generator` with solid `#282828` background + centered logo. Linked via `<link rel="apple-touch-startup-image">` tags with device-specific media queries in `layout.jsx`.
+
+To regenerate after logo changes:
+
+```bash
+npx pwa-asset-generator public/images/logo_square.png public/splash \
+  --splash-only --background "#282828" --padding "30%" --type png
+# Then delete landscape images (width > height) since orientation is portrait-only
+```
+
+### Cache Headers (next.config.mjs)
+
+Static assets served from `public/` have cache headers configured in `next.config.mjs`:
+
+| Asset Type | `max-age` | `immutable` |
+|------------|-----------|-------------|
+| Favicons | 1 day | Yes |
+| Fonts | 1 year | Yes |
+| Icons | 7 days | Yes |
+| Images | 7 days | Yes |
+| SVGs | 7 days | Yes |
+| Workers | 1 day | Yes |
+
+The service worker (`public/sw.js`) has a 1-day `max-age`, ensuring browsers check for new versions daily. The SW itself handles cache versioning via the `CACHE_NAME` constant.
+
+---
+
 ## Cross-references
 
 - See [[Data-Flow]] for the worker thread's role in the continuous update pipeline
 - See [[Database-Schema]] for the Prisma schema and migration strategy
+- See [[Real-Time]] for the service worker update lifecycle, caching strategy, and PWA metadata details
