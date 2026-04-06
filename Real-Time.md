@@ -92,10 +92,53 @@ Source: [`src/shared/hooks/useLiveData.mjs`](https://github.com/elfensky/helldiv
 
 Returns `{ data, mapState, status, prevData, isLeader }`.
 
-- First SSE message treated as silent baseline (no change detection against stale SSR data)
-- `prevData` stored in ref (not state) to avoid extra re-renders
-- BroadcastChannel leader election for Web Notifications (only leader tab fires OS notifications)
-- Falls back to localStorage cache when SSR data unavailable (offline PWA)
+#### Architecture: useSyncExternalStore + Module-Level Singleton
+
+SSE data lives outside React in a module-level store object. React pulls snapshots via `useSyncExternalStore` when it is safe to render — it never pushes updates into the Fiber queue. This eliminates a crash (`Cannot read properties of null (reading 'enqueueModel')`) caused by `startTransition` injecting state updates during RSC Flight stream processing on client-side navigation.
+
+```
+Old: SSE message → startTransition(setState) → PUSH into React queue → crash during Flight stream
+New: SSE message → update JS variable → emit() → React PULLS when ready → no collision
+```
+
+Why not `useState` + `useEffect`? The `startTransition(() => setState(...))` pattern pushes an update into React's concurrent work queue. If an SSE message arrives while React is parsing an RSC Flight stream (during navigation), the scheduler tries to interleave the update with the mid-construction Flight model — which is null. `useSyncExternalStore` avoids this because React's scheduler knows not to pull snapshots during Flight processing.
+
+#### Lifecycle
+
+| Event | Behavior |
+|-------|----------|
+| First subscriber mounts | `connect()` opens EventSource, `setupLeader()` starts election |
+| Last subscriber unmounts | `disconnect()` closes EventSource, resets store, notifies listeners |
+| EventSource auto-reconnects | `onopen` resets `isFirstMessage` flag — first message is silent baseline |
+| Malformed SSE message | `JSON.parse` failure caught — silently dropped, handler stays alive |
+
+#### Data Fallback Chain
+
+```
+snapshot.data ?? initialData ?? cachedState ?? null
+     ↑               ↑              ↑
+  live SSE     server-rendered   localStorage
+```
+
+#### Leader Election
+
+BroadcastChannel-based random-timeout election ensures only one tab fires Web Notifications:
+
+1. Each tab sets a random timeout (0–500ms)
+2. First to fire claims leadership via `postMessage({ type: 'leader-claim' })`
+3. Other tabs cancel their timeouts
+4. If a leader receives another tab's claim, it yields and re-enters the election (prevents dual-leader race)
+
+#### Key Design Decisions
+
+| Decision | Rationale |
+|----------|-----------|
+| `useSyncExternalStore` over `useState` | Prevents tearing in concurrent renders and Flight stream collision |
+| Module-level singleton over component-scoped | Single EventSource shared across all consumers; survives remounts |
+| `Object.freeze(INITIAL_STORE)` | Guarantees `getServerSnapshot` returns stable reference for hydration |
+| `isFirstMessage` reset in `onopen` | Handles both initial connect and auto-reconnect; prevents false change detection |
+| `try/catch` around `JSON.parse` | Malformed messages don't kill the handler permanently |
+| `emit()` in `disconnect()` | Fulfills store contract — listeners must be notified of all state changes |
 
 ---
 
