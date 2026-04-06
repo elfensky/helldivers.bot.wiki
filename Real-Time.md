@@ -162,10 +162,19 @@ Events matched by both `event_id` and `type` (defend/attack).
 
 Source: [`src/features/notifications/LiveToasts.jsx`](https://github.com/elfensky/helldivers.bot/blob/develop/src/features/notifications/LiveToasts.jsx)
 
-- Persistent (`duration: Infinity`) until manually dismissed
+Two notification modes:
+
+1. **Catch-up toasts** — on page load, shows an 8-second "in progress" toast for each active event so returning visitors know what's happening.
+2. **Transition toasts** — persistent (`duration: Infinity`) toasts when events start, are won, or are lost (via `detectChanges`).
+
+Styling:
 - Right-side accent line with faction color (`--color-faction-bugs`, etc.)
 - Pulsing glow animation matching contested region `card-glow`
-- Positioned bottom-right via `<Toaster>` in root layout
+- Positioned bottom-right via Sonner's `<Toaster>`, co-located inside `LiveToasts`
+
+> **Why co-located?** The `<Toaster>` component must live in the same client component as `toast()` calls. Rendering `<Toaster>` from a server component (e.g. the root layout) creates a separate client chunk with its own `ToastState` singleton — toasts dispatched from other client components never reach it.
+>
+> The component also uses `'use no memo'` to opt out of the React Compiler, which otherwise merges the two `useEffect` hooks and breaks the catch-up toast.
 
 ---
 
@@ -388,7 +397,7 @@ When offline, the app loads the cached shell and displays last known war data:
 | `src/app/api/h1/stream/route.js` | SSE endpoint |
 | `src/shared/hooks/useLiveData.mjs` | EventSource hook + leader election |
 | `src/shared/utils/game/detectChanges.mjs` | Event transition detection |
-| `src/features/notifications/LiveToasts.jsx` | Sonner toasts + Web Notifications |
+| `src/features/notifications/LiveToasts.jsx` | Sonner `<Toaster>` host + catch-up & transition toasts + Web Notifications |
 | `src/features/notifications/NotificationToggle.jsx` | Combined notification + push toggle |
 | `src/features/dashboard/ConnectionStatus.jsx` | Live/reconnecting/offline indicator |
 | `src/update/pushNotifier.mjs` | Server-side push fan-out |
