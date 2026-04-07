@@ -223,9 +223,9 @@ Next.js calls this hook for errors that occur inside Server Components, middlewa
 
 ---
 
-## Section 4: Error Tracking (Sentry / Bugsink)
+## Section 4: Error Tracking (Sentry / GlitchTip)
 
-The project uses the Sentry SDK (`@sentry/nextjs` v10) but targets a **self-hosted Bugsink** instance rather than Sentry SaaS. Bugsink is an error aggregator compatible with the Sentry ingest protocol but does not support tracing or session replay.
+The project uses the Sentry SDK (`@sentry/nextjs`) but targets a **self-hosted GlitchTip** instance rather than Sentry SaaS. GlitchTip is Sentry-protocol-compatible and supports error aggregation and performance traces but not session replay.
 
 ### Configuration files
 
@@ -233,44 +233,55 @@ The project uses the Sentry SDK (`@sentry/nextjs` v10) but targets a **self-host
 | ------------------------------- | ------- | ----------------------------------------------------------------- |
 | `sentry.server.config.js`       | Node.js | `Sentry.init()` called on server startup via `instrumentation.js` |
 | [`src/instrumentation-client.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/instrumentation-client.js) | Browser | `Sentry.init()` called when a page loads in the browser           |
-| [`src/app/global-error.jsx`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/global-error.jsx)      | Browser | React error boundary; catches render-phase errors                 |
+| [`src/app/api/glitchtip/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/glitchtip/route.js) | Node.js | Client tunnel — proxies Sentry envelopes to GlitchTip, bypassing ad blockers |
 
-### Shared SDK settings (all three `Sentry.init()` calls)
+### Shared SDK settings
 
 ```js
 {
-    dsn: 'https://853ecd1fc1dd47f28d6bb82a270cbbc5@bugsink.lavrenov.cloud/2',
-    sendDefaultPii: true,     // safe on a self-hosted instance
-    tracesSampleRate: 0,      // Bugsink does not support traces
+    dsn: process.env.SENTRY_DSN,        // server: SENTRY_DSN, client: NEXT_PUBLIC_SENTRY_DSN
+    environment: process.env.NODE_ENV,  // "development" or "production" — filterable in GlitchTip
+    sendDefaultPii: true,               // safe on a self-hosted instance
+    tracesSampleRate: 1.0,              // 100% of requests traced
     debug: false,
 }
 ```
 
-No session replay, feedback widget, or logs integrations are configured. Bugsink only processes error events.
+Client-only additions: `autoSessionTracking: false` (GlitchTip doesn't support sessions), `tunnel: '/api/glitchtip'` (ad blocker bypass).
 
-### global-error.jsx
+### Client tunnel
 
-[`src/app/global-error.jsx`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/global-error.jsx) is a client component (`'use client'`). It wraps the entire React tree. When an unhandled render error occurs:
+The `/api/glitchtip` route proxies Sentry envelope payloads to GlitchTip's ingest endpoint. This prevents ad blockers from blocking error reports since the SDK sends to the app's own domain. The tunnel extracts the DSN's public key and forwards to `https://<host>/api/<project>/envelope/?sentry_key=<key>&sentry_version=7`.
 
-1. `useEffect` fires and calls `Sentry.captureException(error)`
-2. The component renders a minimal HTML page with a "Try again" button that calls `reset()`
+### Error boundaries
 
-This component is only reached for errors that escape all nested error boundaries. It must render its own `<html>` and `<body>` tags because the root layout is unavailable.
+Three levels of error isolation:
+
+1. **`global-error.jsx`** — last-resort boundary wrapping the entire React tree. Renders its own `<html>`/`<body>` since the root layout is unavailable. Reuses the shared `RouteError` component.
+2. **Route-level `error.jsx`** — at root (`src/app/error.jsx`) and archives (`src/app/archives/error.jsx`). Thin wrappers around `RouteError` that catch errors within the layout.
+3. **`ComponentErrorBoundary`** — React class component wrapping Galaxy Map, Regions, Stats, Dashboard, and Timeline. Shows inline "failed to load" + retry button. Layout containers stay outside boundaries to preserve CSS grid/flex structure on error.
+
+Sentry captures errors automatically via its global handler — no manual `captureException` in any boundary.
+
+### CSP violation reporting
+
+The CSP in `src/proxy.js` includes a `report-uri` directive pointing to GlitchTip's security endpoint. Browser-native CSP violations appear as issues in GlitchTip alongside application errors.
 
 ### next.config.mjs Sentry settings
 
-The `withSentryConfig` wrapper in `next.config.mjs` controls build-time Sentry behavior:
+The `withSentryConfig` wrapper controls build-time behavior:
 
 ```js
-export default withSentryConfig(nextConfig, {
+export default withSentryConfig(withMDX(nextConfig), {
     silent: true,
-    sourcemaps: {
-        disable: true,
-    },
+    authToken: process.env.SENTRY_AUTH_TOKEN,
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    sentryUrl: process.env.SENTRY_URL,
 });
 ```
 
-The `withSentryConfig` wrapper suppresses CLI output and disables source map upload. No webpack plugin configuration is needed.
+Source maps are uploaded to GlitchTip at build time for readable stack traces. The `authToken`, `org`, `project`, and `sentryUrl` env vars are only used during builds.
 
 ---
 
@@ -288,7 +299,12 @@ All required variables are checked at startup by `initializeEnvironmentVariables
 | `PORT`                  | No       | Updates        | Server port; defaults to `3000`; passed to the worker so it knows which port to poll                     |
 | `UMAMI_SITE_ID`         | Yes      | Analytics      | Umami website tracking ID                                                                                |
 | `UMAMI_SITE_URL`        | No\*     | Analytics      | Umami instance URL; used in fetch calls but not validated at startup                                     |
-| `SENTRY_AUTH_TOKEN`     | Yes      | Error tracking | Sentry/Bugsink authentication token                                                                      |
+| `SENTRY_DSN`            | Yes      | Error tracking | Sentry DSN for server-side error reporting (points to GlitchTip)                                         |
+| `NEXT_PUBLIC_SENTRY_DSN`| Yes\*    | Error tracking | Sentry DSN for client-side error reporting (same DSN, exposed to browser)                                |
+| `SENTRY_AUTH_TOKEN`     | Yes      | Error tracking | GlitchTip API token for source map uploads (scope: `project:releases` + `org:read`)                     |
+| `SENTRY_URL`            | No\*     | Error tracking | GlitchTip instance URL; used by `withSentryConfig` for source map uploads                                |
+| `SENTRY_ORG`            | No\*     | Error tracking | GlitchTip organization slug; used for source map uploads                                                 |
+| `SENTRY_PROJECT`        | No\*     | Error tracking | GlitchTip project slug; used for source map uploads                                                      |
 | `BETTER_AUTH_SECRET`    | Yes      | Auth           | BetterAuth session encryption secret; 128+ characters recommended                                        |
 | `BETTER_AUTH_URL`       | Yes      | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`; production: `https://helldivers.bot`)            |
 | `AUTH_DISCORD_ID`       | Yes      | Auth           | Discord OAuth application client ID                                                                      |

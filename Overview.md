@@ -6,7 +6,7 @@ Deep technical reference for helldivers.bot internals. For conventions and worki
 
 | Document                                               | Description                                                                                                   |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| [[Infrastructure]]           | Docker build strategy, CI/CD pipelines, initialization flow, Sentry/Bugsink, environment variables            |
+| [[Infrastructure]]           | Docker build strategy, CI/CD pipelines, initialization flow, Sentry/GlitchTip, environment variables          |
 | [[Authentication]]           | BetterAuth OAuth architecture, session handling, auth guard patterns, role system, API key auth               |
 | [[Database-Schema]]         | Prisma 7 config, driver adapter, all models, relationships, indexes, and constraints with ERD                 |
 | [[Data-Flow]]                     | Update pipeline from official API through validation to database, worker thread lifecycle, two-table strategy |
