@@ -242,14 +242,16 @@ Source: [`src/app/api/notifications/subscribe/route.js`](https://github.com/elfe
 
 ### VAPID Configuration
 
+Push notifications are **optional**. If any VAPID key is missing, push notifications are silently disabled — `ensureVapid()` returns `false` and `NotificationToggle` skips subscription.
+
 Generate keys: `npx web-push generate-vapid-keys`
 
-| Variable | Purpose |
-|----------|---------|
-| `VAPID_PUBLIC_KEY` | Server-side public key |
-| `VAPID_PRIVATE_KEY` | Server-side private key |
-| `VAPID_SUBJECT` | Contact identifier (use `mailto:` email) |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Client-side public key (same value) |
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `VAPID_PUBLIC_KEY` | No (all-or-none) | Server-side public key |
+| `VAPID_PRIVATE_KEY` | No | Server-side private key |
+| `VAPID_SUBJECT` | No | Contact identifier (use `mailto:` email) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | No | Client-side public key (same value) |
 
 ---
 

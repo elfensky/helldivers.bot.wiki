@@ -184,11 +184,11 @@ register()   [src/instrumentation.js]
     └── initializeHelldivers1Api()
         │
         ├── Step 1: initializeEnvironmentVariables()   [src/utils/initialize.env.mjs]
-        │   ├── checkDatabase()    → POSTGRES_URL
-        │   ├── checkUpdates()     → UPDATE_KEY, UPDATE_INTERVAL (PORT optional, defaults 3000)
-        │   ├── checkAnalytics()   → UMAMI_SITE_ID, SENTRY_AUTH_TOKEN
-        │   ├── checkAuth()        → BETTER_AUTH_SECRET, BETTER_AUTH_URL, AUTH_DISCORD_ID/SECRET, AUTH_GITHUB_ID/SECRET
-        │   └── Error → throw (crashes the process)
+        │   ├── checkDatabase()    → POSTGRES_URL                              ← REQUIRED, throws
+        │   ├── checkUpdates()     → UPDATE_KEY, UPDATE_INTERVAL               ← REQUIRED, throws (PORT optional)
+        │   ├── checkAnalytics()   → UMAMI_SITE_ID, SENTRY_DSN, SENTRY_AUTH_TOKEN  ← OPTIONAL, warns
+        │   ├── checkAuth()        → BETTER_AUTH_SECRET + 5 auth vars          ← OPTIONAL, warns (partial = throws)
+        │   └── Returns { auth: boolean, analytics: boolean }
         │
         ├── Step 2: initializeOpenApiSpec()            [src/utils/initialize.openapi.mjs]
         │   ├── development: generates public/openapi.json from the OpenAPI registry, validates JSON
@@ -298,33 +298,44 @@ Source maps are uploaded to GlitchTip at build time for readable stack traces. T
 
 ## Section 5: Environment Variables
 
-All required variables are checked at startup by `initializeEnvironmentVariables()` in [`src/utils/initialize.env.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/initialize.env.mjs). Any missing required variable throws synchronously and causes `process.exit(1)` in `instrumentation.js`.
+Variables are checked at startup by `initializeEnvironmentVariables()` in [`src/utils/initialize.env.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/initialize.env.mjs). The function uses **progressive enhancement**: core variables throw on missing (app cannot function), while auth and analytics variables warn and degrade gracefully. Returns `{ auth: boolean, analytics: boolean }` so the startup log shows which features are active.
+
+**Validation rules:**
+- **Core (database, worker):** Missing → throws, crashes the process.
+- **Auth:** `BETTER_AUTH_SECRET` absent → all auth disabled (warn). `BETTER_AUTH_SECRET` present but other auth vars missing → throws (partial config is a misconfiguration).
+- **Analytics:** Missing → warns. `SENTRY_DSN` set without `SENTRY_AUTH_TOKEN` → warns about degraded source maps.
 
 ### Full variable reference
 
-| Variable                | Required | Category       | Description                                                                                              |
-| ----------------------- | -------- | -------------- | -------------------------------------------------------------------------------------------------------- |
-| `POSTGRES_URL`          | Yes      | Database       | PostgreSQL connection string                                                                             |
-| `UPDATE_KEY`            | Yes      | Updates        | Bearer token for `/api/h1/update` — used by the worker to authenticate its polling requests              |
-| `UPDATE_INTERVAL`       | Yes      | Updates        | Polling interval in seconds (e.g., `"20"`); passed to the worker thread                                  |
-| `PORT`                  | No       | Updates        | Server port; defaults to `3000`; passed to the worker so it knows which port to poll                     |
-| `UMAMI_SITE_ID`         | Yes      | Analytics      | Umami website tracking ID                                                                                |
-| `UMAMI_SITE_URL`        | No\*     | Analytics      | Umami instance URL; used in fetch calls but not validated at startup                                     |
-| `SENTRY_DSN`            | Yes      | Error tracking | Sentry DSN for server-side error reporting (points to GlitchTip)                                         |
-| `NEXT_PUBLIC_SENTRY_DSN`| Yes\*    | Error tracking | Sentry DSN for client-side error reporting (same DSN, exposed to browser)                                |
-| `SENTRY_AUTH_TOKEN`     | Yes      | Error tracking | GlitchTip API token for source map uploads (scope: `project:releases` + `org:read`)                     |
-| `SENTRY_URL`            | No\*     | Error tracking | GlitchTip instance URL; used by `withSentryConfig` for source map uploads                                |
-| `SENTRY_ORG`            | No\*     | Error tracking | GlitchTip organization slug; used for source map uploads                                                 |
-| `SENTRY_PROJECT`        | No\*     | Error tracking | GlitchTip project slug; used for source map uploads                                                      |
-| `BETTER_AUTH_SECRET`    | Yes      | Auth           | BetterAuth session encryption secret; 128+ characters recommended                                        |
-| `BETTER_AUTH_URL`       | Yes      | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`; production: `https://helldivers.bot`)            |
-| `AUTH_DISCORD_ID`       | Yes      | Auth           | Discord OAuth application client ID                                                                      |
-| `AUTH_DISCORD_SECRET`   | Yes      | Auth           | Discord OAuth application client secret                                                                  |
-| `AUTH_GITHUB_ID`        | Yes      | Auth           | GitHub OAuth application client ID                                                                       |
-| `AUTH_GITHUB_SECRET`    | Yes      | Auth           | GitHub OAuth application client secret                                                                   |
-| `SKIP_MIGRATIONS`       | No       | Docker         | Set to `"true"` in the app container; has no effect on initialization logic currently but signals intent |
-| `NODE_ENV`              | No       | App            | `development`, `staging`, or `production`; affects OpenAPI spec behavior and worker path resolution      |
-| `NEXT_RUNTIME`          | Internal | Next.js        | Set automatically by Next.js; controls which Sentry config and init steps run                            |
+| Variable                | Required    | Category       | Description                                                                                              |
+| ----------------------- | ----------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| `POSTGRES_URL`          | **Yes**     | Database       | PostgreSQL connection string                                                                             |
+| `UPDATE_KEY`            | **Yes**     | Updates        | Bearer token for `/api/h1/update` — used by the worker to authenticate its polling requests              |
+| `UPDATE_INTERVAL`       | **Yes**     | Updates        | Polling interval in seconds (e.g., `"20"`); passed to the worker thread                                  |
+| `PORT`                  | No          | Updates        | Server port; defaults to `3000`; passed to the worker so it knows which port to poll                     |
+| `UMAMI_SITE_ID`         | No          | Analytics      | Umami website tracking ID; if absent, Umami script not loaded and server-side tracking skipped            |
+| `UMAMI_SITE_URL`        | No          | Analytics      | Umami instance URL; used in server-side fetch calls                                                      |
+| `SENTRY_DSN`            | No          | Error tracking | Sentry DSN for server-side error reporting (points to GlitchTip); if absent, error tracking disabled     |
+| `NEXT_PUBLIC_SENTRY_DSN`| No          | Error tracking | Sentry DSN for client-side error reporting (same DSN, exposed to browser)                                |
+| `SENTRY_AUTH_TOKEN`     | No          | Error tracking | GlitchTip API token for source map uploads; if absent, `withSentryConfig` build plugin skipped           |
+| `SENTRY_URL`            | No          | Error tracking | GlitchTip instance URL; used by `withSentryConfig` for source map uploads                                |
+| `SENTRY_ORG`            | No          | Error tracking | GlitchTip organization slug; used for source map uploads                                                 |
+| `SENTRY_PROJECT`        | No          | Error tracking | GlitchTip project slug; used for source map uploads                                                      |
+| `GLITCHTIP_HEARTBEAT_URL`| No         | Error tracking | GlitchTip uptime heartbeat endpoint; worker POSTs after each successful update                           |
+| `BETTER_AUTH_SECRET`    | No (all-or-none) | Auth    | BetterAuth session encryption secret; 128+ chars recommended. If absent, all auth features disabled. If present, all other auth vars are required |
+| `BETTER_AUTH_URL`       | If auth     | Auth           | Base URL for BetterAuth (e.g., `http://localhost:3000`; production: `https://helldivers.bot`)            |
+| `AUTH_DISCORD_ID`       | If auth     | Auth           | Discord OAuth application client ID                                                                      |
+| `AUTH_DISCORD_SECRET`   | If auth     | Auth           | Discord OAuth application client secret                                                                  |
+| `AUTH_GITHUB_ID`        | If auth     | Auth           | GitHub OAuth application client ID                                                                       |
+| `AUTH_GITHUB_SECRET`    | If auth     | Auth           | GitHub OAuth application client secret                                                                   |
+| `VAPID_PUBLIC_KEY`      | No (all-or-none) | Push    | Web Push VAPID public key; if absent, push notifications disabled                                        |
+| `VAPID_PRIVATE_KEY`     | No          | Push           | Web Push VAPID private key                                                                               |
+| `VAPID_SUBJECT`         | No          | Push           | VAPID contact identifier (`mailto:` email)                                                               |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | No   | Push           | Client-side VAPID public key (same value as `VAPID_PUBLIC_KEY`)                                          |
+| `POSTGRES_SSL`          | No          | Database       | Set to `"false"` for local dev without SSL; defaults to SSL enabled                                      |
+| `SKIP_MIGRATIONS`       | No          | Docker         | Set to `"true"` in the app container; has no effect on initialization logic currently but signals intent |
+| `NODE_ENV`              | No          | App            | `development`, `staging`, or `production`; affects OpenAPI spec behavior and worker path resolution      |
+| `NEXT_RUNTIME`          | Internal    | Next.js        | Set automatically by Next.js; controls which Sentry config and init steps run                            |
 
 ### Connection string formats
 

@@ -223,14 +223,23 @@ See [[API-Reference]] section 4 for the rebroadcast endpoint's full authenticati
 
 ## 7. Environment Variables
 
-| Variable               | Required | Description                                  |
-| ---------------------- | -------- | -------------------------------------------- |
-| `BETTER_AUTH_SECRET`   | Yes      | Session encryption secret (128+ chars)       |
-| `BETTER_AUTH_URL`      | No       | Base URL (e.g., `http://localhost:3000`)      |
-| `AUTH_DISCORD_ID`      | Yes      | Discord OAuth app client ID                  |
-| `AUTH_DISCORD_SECRET`  | Yes      | Discord OAuth app client secret              |
-| `AUTH_GITHUB_ID`       | Yes      | GitHub OAuth app client ID                   |
-| `AUTH_GITHUB_SECRET`   | Yes      | GitHub OAuth app client secret               |
+Auth is **optional** — if `BETTER_AUTH_SECRET` is absent, all auth features are disabled (no sign-in UI, `/profile` redirects to home, auth API returns 503). If `BETTER_AUTH_SECRET` is present, all other auth vars are required (partial config throws at startup).
+
+| Variable               | Required        | Description                                  |
+| ---------------------- | --------------- | -------------------------------------------- |
+| `BETTER_AUTH_SECRET`   | No (all-or-none)| Session encryption secret (128+ chars). Controls whether auth is enabled. |
+| `BETTER_AUTH_URL`      | If auth enabled | Base URL (e.g., `http://localhost:3000`)      |
+| `AUTH_DISCORD_ID`      | If auth enabled | Discord OAuth app client ID                  |
+| `AUTH_DISCORD_SECRET`  | If auth enabled | Discord OAuth app client secret              |
+| `AUTH_GITHUB_ID`       | If auth enabled | GitHub OAuth app client ID                   |
+| `AUTH_GITHUB_SECRET`   | If auth enabled | GitHub OAuth app client secret               |
+
+**When auth is disabled:**
+- `src/auth.js` exports `auth = null` (BetterAuth is never initialized)
+- `/api/auth/*` returns 503 `{ error: "Auth is not configured on this instance" }`
+- `/profile/*` routes redirect to `/`
+- `UserSection` is not rendered in the navigation (server component guard)
+- Query files (`admin.mjs`, `account.mjs`, `api.mjs`) return early with `{ error: 'Auth not configured' }`
 
 See [[Infrastructure]] section 5 for the complete environment variable reference.
 
