@@ -209,6 +209,28 @@ Source: [`src/update/pushNotifier.mjs`](https://github.com/elfensky/helldivers.b
 - Concurrency-limited fan-out (max 50 simultaneous web-push requests)
 - Auto-cleans stale subscriptions on 410/404 responses
 
+#### Payload Schema
+
+```json
+{
+  "title": "Bugs attack event started",
+  "body": "Season 142",
+  "icon": "/icons/faction0.webp",
+  "badge": "/favicons/favicon-96x96.png",
+  "tag": "event-58291",
+  "renotify": true
+}
+```
+
+| Field | Source | Fallback |
+|-------|--------|----------|
+| `icon` | Faction webp (`/icons/faction{N}.webp`) | `/icons/superearth.webp` |
+| `badge` | Hardcoded | `/favicons/favicon-96x96.png` |
+| `tag` | `event-{event_id}` — groups same-event notifications | Omitted if no `event_id` |
+| `renotify` | `true` when tag is present — re-alerts on status change | Omitted if no tag |
+
+Notifications for the same event (e.g., started → won) **replace** each other via matching `tag`, with `renotify: true` ensuring the user is re-alerted.
+
 ### Subscription API
 
 Source: [`src/app/api/notifications/subscribe/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/notifications/subscribe/route.js)
@@ -239,11 +261,11 @@ Hand-written service worker (no Serwist/Workbox) handling five concerns:
 
 | Handler | Purpose |
 |---------|---------|
-| `install` | Precache 14 shell assets (fonts, icons, logo, galaxy SVG, manifest). Does **not** call `skipWaiting()` |
+| `install` | Precache 15 shell assets (fonts, icons, badge favicon, logo, galaxy SVG, manifest). Does **not** call `skipWaiting()` |
 | `activate` | Clean old caches, call `clients.claim()` |
 | `message` | Listen for `{ type: 'SKIP_WAITING' }` from client → call `skipWaiting()` |
 | `fetch` | Network-first for navigation; stale-while-revalidate for assets; **skips** `/api/*` |
-| `push` | Parse payload, validate icon is same-origin, show `showNotification()` |
+| `push` | Parse payload, validate `icon`/`badge` same-origin, pass `tag`/`renotify` to `showNotification()` |
 | `notificationclick` | Focus existing tab or open new one |
 
 Registered via `ServiceWorkerRegister` client component in root layout.
