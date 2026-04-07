@@ -351,9 +351,46 @@ Size parameter is hardcoded to 64px. Used in dashboard UI to display user avatar
 
 ---
 
+### Analytics Architecture
+
+Umami v3 (self-hosted, cookieless) with three tracking layers:
+
+1. **`data-umami-event` HTML attributes** — for click tracking on static elements. The Umami tracker script (loaded in `layout.jsx` via `/stats.js` proxy) captures these automatically. Preferred for simple interactions.
+2. **`useTrack()` hook / `window.umami?.track()`** — for dynamic client-side interactions where event names or data depend on runtime state.
+3. **`sendUmamiEvent()` server utility** — for API route tracking. Sends server-to-server directly to Umami (not subject to ad blockers).
+
+**Ad-blocker bypass:** The client-side tracker posts through a same-origin proxy chain: tracker → `/api/send` (Next.js rewrite) → `/api/umami` (proxy route) → `umami.drunik.be/api/send`. No external domain appears in CSP or network requests. The proxy forwards `X-Forwarded-For` so Umami receives the real client IP for its cookieless session hash.
+
+**User identification:** Authenticated users are identified via `umami.identify(userId, { provider })` in `UserSection.jsx`. Anonymous visitors remain fully anonymous.
+
+**Event naming:** `category-action` format. Categories: `nav`, `auth`, `footer`, `docs`, `diagram`, `faction`, `archive`, `notification`, `push`, `sw`, `toast`, `dashboard`, `api`.
+
+**Production-only:** Both server-side (`NODE_ENV` guard) and client-side (Script tag conditional) tracking only run in production.
+
+---
+
+### `useTrack()` (hook)
+
+**Source:** [`src/shared/hooks/useTrack.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/shared/hooks/useTrack.mjs)
+
+```ts
+useTrack(): (eventName: string, data?: object) => void
+```
+
+**Behavior:**
+
+- Returns a stable `useCallback`-memoized function that calls `window.umami.track(eventName, data)`.
+- Guards against `window.umami` being undefined (ad blockers, dev mode, SSR).
+- Silently no-ops when the tracker is unavailable — analytics never affects user experience.
+- For tracking inside `useEffect` callbacks (where hooks can't be called), use `window.umami?.track()` directly.
+
+**Used by:** `FactionTabs`, `SeasonSelector`, `NotificationToggle`.
+
+---
+
 ### `umamiTrackPage(title, url)`
 
-**Source:** [`src/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/umami.mjs)
+**Source:** [`src/shared/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/shared/utils/umami.mjs)
 
 ```ts
 umamiTrackPage(title: string, url: string): Promise<void>
@@ -362,7 +399,7 @@ umamiTrackPage(title: string, url: string): Promise<void>
 **Behavior:**
 
 - **Production-only.** Returns immediately (no-op) if `NODE_ENV !== 'production'`.
-- POSTs a page-view event to `https://{UMAMI_SITE_URL}/api/send`.
+- POSTs a page-view event directly to `https://{UMAMI_SITE_URL}/api/send` (server-to-server).
 - Uses a hardcoded macOS Chrome User-Agent string (required by Umami's bot-detection).
 - Payload includes `website` (from `UMAMI_SITE_ID`), `hostname` (from `getHostname()`), `screen: '1x1'`, `language: 'en'`, `title`, `url`.
 - Errors are caught and logged to `console.error`; failures do not propagate.
@@ -371,7 +408,7 @@ umamiTrackPage(title: string, url: string): Promise<void>
 
 ### `umamiTrackEvent(title, url, name, data?)`
 
-**Source:** [`src/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/umami.mjs)
+**Source:** [`src/shared/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/shared/utils/umami.mjs)
 
 ```ts
 umamiTrackEvent(title: string, url: string, name: string, data?: object): Promise<void>
@@ -381,14 +418,14 @@ umamiTrackEvent(title: string, url: string, name: string, data?: object): Promis
 
 - **Production-only.** Same early-return guard as `umamiTrackPage`.
 - Identical POST structure but adds `name` (event name) and `data` (optional custom properties object, defaults to `{}`) to the payload.
-- Uses `language: 'en-US'` (differs from `umamiTrackPage` which uses `'en'`).
+- Event names use `category-action` format: `api-campaign`, `api-rebroadcast`, `api-sse-connect`.
 - Called from API routes via Next.js `after()` hook so analytics does not block the response.
 
 ---
 
 ### `getHostname()` (internal)
 
-**Source:** [`src/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/utils/umami.mjs) — not exported
+**Source:** [`src/shared/utils/umami.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/shared/utils/umami.mjs) — not exported
 
 ```ts
 function getHostname(): string;
@@ -402,6 +439,18 @@ Maps `NODE_ENV` to hostname:
 | `'staging'`       | `'staging.helldivers.bot'`         |
 | `'production'`    | `'helldivers.bot'`                 |
 | _(anything else)_ | throws `Error('Unknown NODE_ENV')` |
+
+---
+
+### `/api/umami` (proxy route)
+
+**Source:** [`src/app/api/umami/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/umami/route.js)
+
+Same-origin proxy for the Umami tracker script. Receives POST from the client-side tracker (via `/api/send` rewrite in `next.config.mjs`) and forwards to `https://{UMAMI_SITE_URL}/api/send`.
+
+**Forwarded headers:** `Content-Type`, `User-Agent`, `X-Forwarded-For` (critical for Umami's cookieless IP+UA session hash).
+
+**Error handling:** Returns 502 Bad Gateway if the Umami instance is unreachable. Non-POST methods return 405.
 
 ---
 

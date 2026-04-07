@@ -263,6 +263,17 @@ Three levels of error isolation:
 
 Sentry captures errors automatically via its global handler — no manual `captureException` in any boundary.
 
+### Analytics proxy
+
+Umami v3 analytics use a same-origin proxy to bypass ad blockers:
+
+1. **Script proxy:** `/stats.js` → `umami.drunik.be/script.js` (Next.js rewrite in `next.config.mjs`)
+2. **Data proxy:** `/api/send` → `/api/umami` (Next.js rewrite) → `umami.drunik.be/api/send` (API route proxy)
+
+The proxy forwards `X-Forwarded-For` so Umami receives the real client IP for its cookieless session hash. No external Umami domain appears in CSP — both `script-src` and `connect-src` only reference `'self'`.
+
+Env vars: `UMAMI_SITE_URL` (domain without protocol, e.g., `umami.drunik.be`), `UMAMI_SITE_ID` (website UUID).
+
 ### CSP violation reporting
 
 The CSP in `src/proxy.js` includes a `report-uri` directive pointing to GlitchTip's security endpoint. Browser-native CSP violations appear as issues in GlitchTip alongside application errors.
