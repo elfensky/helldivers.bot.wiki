@@ -231,6 +231,19 @@ Source: [`src/update/pushNotifier.mjs`](https://github.com/elfensky/helldivers.b
 
 Notifications for the same event (e.g., started → won) **replace** each other via matching `tag`, with `renotify: true` ensuring the user is re-alerted.
 
+### Admin Debug Buttons
+
+Source: [`src/features/admin/SendTestNotification.jsx`](https://github.com/elfensky/helldivers.bot/blob/develop/src/features/admin/SendTestNotification.jsx), [`src/features/admin/actions.mjs`](https://github.com/elfensky/helldivers.bot/blob/develop/src/features/admin/actions.mjs)
+
+Two debug buttons in the admin dashboard System Overview header:
+
+| Button | What it tests | Mechanism |
+|--------|--------------|-----------|
+| **Test Push** | Push pipeline end-to-end | Server action → `sendWithConcurrencyLimit` → all subscribers |
+| **Test Toast** | Sonner toast layer | Client-side `toast()` with faction-colored styling |
+
+The Test Push action requires admin role (defense in depth — server action self-authenticates) and has a 10-second client-side cooldown after success. Stale subscriptions are cleaned as a side effect.
+
 ### Subscription API
 
 Source: [`src/app/api/notifications/subscribe/route.js`](https://github.com/elfensky/helldivers.bot/blob/develop/src/app/api/notifications/subscribe/route.js)
